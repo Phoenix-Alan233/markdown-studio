@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "vite build",
-    "dev": "npm run build && wrangler dev --local --no-infer-origin-from-routes --ip 127.0.0.1 --port 8787",
+    "dev": "npm run build && wrangler dev --local --name alan233-markdown-studio --no-infer-origin-from-routes --ip 127.0.0.1 --port 8787",
     "deploy": "npm run build && wrangler deploy",
     "test": "node --test",
     "password:local": "python3 scripts/edit-password.py local",

@@ -3,11 +3,15 @@ import * as Y from "yjs";
 import YProvider from "y-partyserver/provider";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { bindHistory } from "./history.js";
+import { bindDirectory } from "./directory.js";
+import { documentTitle } from "../shared/document-title.js";
 import { mountEditor } from "./editor.js";
 import { renderPreview } from "./preview.js";
 import { bindAccess, getExpiry } from "./access.js";
 
 const $ = id => document.getElementById(id);
+const atHome = location.pathname === "/";
+document.body.classList.toggle("home", atHome);
 const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const palette = ["#34765d", "#b45f42", "#5774a0", "#94638e", "#887334"];
 const color = palette[crypto.getRandomValues(new Uint8Array(1))[0] % palette.length];
@@ -19,6 +23,7 @@ let recent = [];
 try { recent = JSON.parse(localStorage.getItem("pad:recent") || "[]").filter(x => validId.test(x.id)); } catch { /* 忽略旧格式的本机列表。 */ }
 let title = "";
 let noticeTimer;
+const directory = bindDirectory(() => editable && editor ? { id: currentId, title } : null, lock);
 
 function notify(message) {
   clearTimeout(noticeTimer);
@@ -92,7 +97,7 @@ function updatePreview() {
 
 function drawSource(source) {
   renderPreview($("preview"), source);
-  const heading = source.match(/^#\s+(.+)$/m)?.[1]?.trim().slice(0, 80) || "未命名文档";
+  const heading = documentTitle(source);
   if (heading !== title) remember(heading);
   $("lines").textContent = (source.match(/\n/g)?.length + 1 || 1) + " 行";
   $("chars").textContent = [...source].length + " 字符";
@@ -155,14 +160,14 @@ function toggleMenu(open) {
 }
 $("menu").onclick = () => toggleMenu(true);
 $("scrim").onclick = () => toggleMenu(false);
-document.addEventListener("keydown", event => { if (event.key === "Escape") toggleMenu(false); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && !document.querySelector("dialog[open]")) toggleMenu(false); });
 document.querySelectorAll(".modes button").forEach(b => { b.onclick = () => setMode(b.dataset.mode); });
 const narrow = matchMedia("(max-width: 760px)");
 setMode(narrow.matches ? "edit" : "split");
 narrow.addEventListener("change", event => { toggleMenu(false); setMode(event.matches ? "edit" : "split"); });
 $("new").onclick = async () => {
   $("new").disabled = true;
-  try { location.assign("/d/" + await createDocument("blank")); }
+  try { location.assign("/d/" + await createDocument(atHome ? "shared" : "blank")); }
   catch (e) { notify(e.message); $("new").disabled = false; }
 };
 $("import").onclick = () => $("file").click();
@@ -207,13 +212,12 @@ $("name-form").onsubmit = event => {
   $("name-dialog").close();
 };
 async function showPublic() {
-  setMode("preview");
-  showStatus("只读预览", false);
-  if (!currentId) {
-    $("doc-title").textContent = "合写";
-    renderPreview($("preview"), "# 合写工作台\n\n打开文档分享链接即可预览正文。输入编辑密码后，可以新建、导入或协作编辑文档。");
+  if (atHome) {
+    $("home-locked").hidden = false;
     return;
   }
+  setMode("preview");
+  showStatus("只读预览", false);
   const result = await fetch("/api/documents/" + currentId + "/preview", { cache: "no-store" });
   if (!result.ok) throw Error(result.status === 404 ? "文档不存在，请检查链接" : "暂时无法读取正文");
   const { source } = await result.json();
@@ -226,6 +230,11 @@ function lock() {
   editable = false;
   clearTimeout(expiryTimer);
   document.body.classList.remove("can-edit");
+  directory.clear();
+  if (atHome) {
+    $("recents").replaceChildren();
+    toggleMenu(false);
+  }
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   provider?.disconnect();
   editor?.destroy();
@@ -244,11 +253,12 @@ async function checkSession() {
 }
 
 async function start() {
-  bindAccess(lock);
-  drawRecent();
+  bindAccess(lock, notify);
   showIdentity();
-  if (location.pathname === "/") {
-    currentId = recent[0]?.id;
+  if (atHome) {
+    $("doc-title").textContent = "合写工作台";
+    document.title = "共享文档 · 合写";
+    $("directory-home-link").setAttribute("aria-current", "page");
   } else {
     currentId = location.pathname.match(/^\/d\/([^/]+)\/?$/)?.[1];
     if (!validId.test(currentId)) throw Error("文档地址无效，请检查链接");
@@ -256,12 +266,23 @@ async function start() {
   expiry = await getExpiry();
   editable = expiry > Date.now();
   document.body.classList.toggle("can-edit", editable);
-  if (editable && !currentId) currentId = await createDocument("guide");
-  if (location.pathname === "/" && currentId) history.replaceState(null, "", "/d/" + currentId);
+  if (editable || !atHome) drawRecent();
   if (!editable) return showPublic();
   expiryTimer = setTimeout(lock, Math.max(0, expiry - Date.now()));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkSession(); });
+  if (atHome) {
+    directory.showHome();
+    return;
+  }
   setMode(narrow.matches ? "edit" : "split");
   await openDocument(currentId);
 }
-start().catch(e => { showStatus(e.message, false); $("doc-title").textContent = "无法打开文档"; });
+start().catch(e => {
+  if (atHome) {
+    $("home-locked").hidden = false;
+    notify(e.message);
+    return;
+  }
+  showStatus(e.message, false);
+  $("doc-title").textContent = "无法打开文档";
+});

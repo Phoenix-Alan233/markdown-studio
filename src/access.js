@@ -6,13 +6,15 @@ export async function getExpiry() {
   return (await response.json()).expires;
 }
 
-export function bindAccess(onLock) {
-  $("unlock").onclick = () => {
+export function bindAccess(onLock, notify) {
+  function showLogin() {
     $("login-error").textContent = "";
     $("password").value = "";
     $("login-dialog").showModal();
     $("password").focus();
-  };
+  }
+  $("unlock").onclick = showLogin;
+  $("home-unlock").onclick = showLogin;
   $("login-cancel").onclick = () => $("login-dialog").close();
   $("login-dialog").addEventListener("close", () => { $("password").value = ""; });
   $("login-form").onsubmit = async event => {
@@ -34,7 +36,11 @@ export function bindAccess(onLock) {
       if (!response.ok) throw Error();
       localStorage.setItem("pad:locked", crypto.randomUUID());
       onLock();
-    } catch { $("status").textContent = "退出编辑失败，请联网后重试"; }
+    } catch { notify("退出编辑失败，请联网后重试"); }
   };
   window.addEventListener("storage", event => { if (event.key === "pad:locked") onLock(); });
+  const lastLock = localStorage.getItem("pad:locked");
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && localStorage.getItem("pad:locked") !== lastLock) onLock();
+  });
 }

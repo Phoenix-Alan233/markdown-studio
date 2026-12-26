@@ -11,6 +11,8 @@ button { cursor: pointer; color: inherit; }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #4a886b; outline-offset: 3px; }
 body:not(.can-edit) [data-editor-only], body.can-edit [data-guest-only], [hidden] { display: none !important; }
+body.home [data-document-only], body.home:not(.can-edit) :is(#rail, #menu, #scrim) { display: none !important; }
+body.home:not(.can-edit) .shell { grid-template-columns: minmax(0, 1fr); }
 .shell { min-height: 100vh; height: 100dvh; display: grid; grid-template-columns: 218px minmax(0, 1fr); }
 .rail { display: flex; flex-direction: column; min-height: 0; padding: 26px 17px 17px; background: var(--rail); border-right: 1px solid var(--line); }
 .brand { display: flex; gap: 11px; align-items: center; padding: 0 8px; margin-bottom: 38px; font-size: 24px; letter-spacing: .06em; }
@@ -21,7 +23,9 @@ body:not(.can-edit) [data-editor-only], body.can-edit [data-guest-only], [hidden
   border-radius: 6px; padding: 8px 12px; border: 1px solid #cecec3; background: white; font-size: 13px; font-weight: 550; line-height: 1.4;
 }
 .new { background: var(--green); color: white; border-color: var(--green); text-align: left; padding: 10px 14px; }
-.new span { margin-right: 6px; }
+.new span[aria-hidden] { margin-right: 6px; }
+#directory-home-link { color: var(--green); text-underline-offset: .2em; font-size: 14px; padding: 9px; margin-bottom: 8px; }
+#directory-home-link[aria-current] { background: #e0e6d9; border-radius: 6px; text-decoration: none; font-weight: 600; }
 .import { margin: 7px 0 0; background: transparent; text-align: left; padding: 9px 14px; }
 .new:hover, .primary:hover { filter: brightness(1.13); }
 .import:hover, .actions button:not(.primary):hover, .dialog-actions button:not(.primary):hover { background: #ebece3; }
@@ -147,3 +151,32 @@ dialog input { width: 100%; margin: 5px 0 20px; padding: 10px; border: 1px solid
   .version-list { max-height: 15dvh; }
   #version-text { max-height: 29dvh; }
 }
+
+#directory-dialog { width: min(530px, 94vw); max-height: 90dvh; }
+.home-content { width: min(100%, 820px); margin-inline: auto; padding: clamp(24px, 5vw, 64px) clamp(16px, 4vw, 42px); overflow-y: auto; }
+.home-content h1 { margin: 0; color: var(--green); font-size: clamp(26px, 3vw, 36px); line-height: 1.32; }
+#home-locked p { color: var(--muted); line-height: 1.7; margin: 12px 0 22px; }
+.directory-head, .directory-search-row, .directory-current-row { display: flex; align-items: center; gap: 12px; }
+.directory-head, .directory-current-row { justify-content: space-between; }
+#directory-dialog h1 { margin: 0; font-size: 20px; }
+#directory-panel p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+#directory-panel button:not(.new) { flex: none; padding: 7px 12px; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+#directory-panel button:not(.new):hover:enabled { background: #f2f3eb; }
+.directory-search-row { margin: 18px 0 10px; }
+.directory-search-row input { width: 100%; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 5px; }
+#directory-home .directory-search-row { margin: 22px 0 14px; }
+#directory-list { display: grid; gap: 2px; max-height: 36dvh; overflow-y: auto; }
+#directory-home #directory-list { max-height: none; overflow: visible; }
+#directory-home #directory-list a { border-bottom: 1px solid var(--line); padding-block: 15px; }
+#directory-list a { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 8px; border-radius: 5px; color: var(--green); text-decoration: none; }
+#directory-list a:hover, #directory-list a[aria-current] { background: #e6ede3; }
+#directory-list a:focus-visible { outline-offset: -2px; }
+#directory-list span, #directory-current-title { overflow-wrap: anywhere; }
+#directory-list small { flex: none; color: var(--muted); font: 11px var(--mono); }
+#directory-current { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.directory-current-row div { min-width: 0; }
+.directory-current-row small, #directory-current-title { display: block; }
+.directory-current-row small { color: var(--muted); margin-bottom: 3px; }
+#directory-current-title { font-size: 15px; }
+#directory-dialog #directory-current-note { margin-top: 7px; }
+#directory-more { margin-top: 7px; }

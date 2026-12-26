@@ -4,10 +4,14 @@ import { loadStorage } from "./storage.js";
 import { History, alias } from "./history.js";
 import { guide } from "./guide.js";
 import { connectionCanEdit, denied, editorSession, sessionEndpoint } from "./access.js";
+import { directoryOf, listDocuments } from "./directory.js";
+import { DocumentListing } from "./listing.js";
+import { documentTitle } from "../shared/document-title.js";
+export { SharedDirectory } from "./directory.js";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const roomPath = new RegExp("^/parties/pad/(" + uuid + ")$");
-const infoPath = new RegExp("^/api/documents/(" + uuid + ")(/preview|/history(?:/(?:git|restore|[1-9]\\d*))?)?$");
+const infoPath = new RegExp("^/api/documents/(" + uuid + ")(/preview|/listing|/history(?:/(?:git|restore|[1-9]\\d*))?)?$");
 
 export class Pad extends YServer {
   static options = { hibernate: true };
@@ -17,12 +21,18 @@ export class Pad extends YServer {
     const current = loadStorage(this.document, storage.sql);
     this.exists = current.exists;
     this.history = new History(this.document, storage, this.exists);
+    const schedule = () => this.ctx.waitUntil(storage.setAlarm(Date.now() + 750));
+    this.listing = new DocumentListing(storage, (version, title) => directoryOf(this.env).updateListing(this.name, version, title), schedule);
+    if (this.listing.state?.pending && await storage.getAlarm() === null) schedule();
     this.document.on("update", (update, origin, doc, txn) => {
       try {
-        storage.transactionSync(() => {
+        const needsAlarm = storage.transactionSync(() => {
           current.save(update);
           this.history.record(txn);
+          if (origin?.shareOnCreate) return this.listing.stage(documentTitle(this.history.text.toString()));
+          return txn.changed.has(this.history.text) && this.listing.track(this.history.text);
         });
+        if (needsAlarm) schedule();
       } catch (error) {
         // Yjs 已在内存中应用了修改，只有重新加载才能回到 SQLite 中最后成功写入的状态。
         console.error("文档保存失败", error);
@@ -40,6 +50,10 @@ export class Pad extends YServer {
 
   async onRequest(request) {
     const historyPath = new URL(request.url).pathname.split("/").slice(4);
+    if (historyPath[0] === "listing") {
+      if (!this.exists) return Response.json({ error: "文档不存在" }, { status: 404 });
+      return this.listing.respond(request.method, this.history.text);
+    }
     if (historyPath[0] === "preview") {
       if (!this.exists) return new Response(null, { status: 404 });
       return Response.json({ source: this.document.getText("markdown").toString() }, {
@@ -52,13 +66,18 @@ export class Pad extends YServer {
     }
     if (request.method === "POST" && !this.exists) {
       const initial = await request.text();
+      const shareOnCreate = request.headers.get("X-Studio-Share-On-Create") === "1";
       let author;
       try { author = decodeURIComponent(request.headers.get("X-Pad-Author") || ""); } catch { author = ""; }
       this.document.transact(() => {
         this.document.getMap("meta").set("created", true);
         this.document.getText("markdown").insert(0, initial);
-      }, { historyAction: { author: alias(author), title: "创建文档" } });
+      }, { historyAction: { author: alias(author), title: "创建文档" }, shareOnCreate });
       this.exists = true;
+      if (shareOnCreate) {
+        try { await this.listing.flush(); }
+        catch { return new Response(null, { status: 202 }); }  // 文档已创建，目录变更会由 alarm 重试。
+      }
     }
     return new Response(null, { status: this.exists ? 204 : 404 });
   }
@@ -75,6 +94,16 @@ export class Pad extends YServer {
   onMessage(connection, message) {
     if (!connectionCanEdit(connection.state, this.env)) return connection.close(1008, "Unlock editing");
     return super.onMessage(connection, message);
+  }
+
+  async onAlarm() {
+    try {
+      await this.listing.flush();
+    } catch {
+      await this.ctx.storage.setAlarm(Date.now() + 30_000);
+      return;
+    }
+    if (this.listing.state?.pending) await this.ctx.storage.setAlarm(Date.now() + 750);
   }
 }
 
@@ -93,6 +122,7 @@ export default {
     if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/parties/")) return env.ASSETS.fetch(request);
     const session = await editorSession(request, env);
     if (!session) return denied();
+    if (url.pathname === "/api/directory" && request.method === "GET" && !upgrade) return listDocuments(url, env);
 
     if (url.pathname === "/api/documents" && request.method === "POST") {
       const id = crypto.randomUUID();
@@ -118,11 +148,16 @@ export default {
         initial += decoder.decode();
       }
       const headers = { "X-Pad-Author": request.headers.get("X-Pad-Author") || "" };
+      if (template === "shared") headers["X-Studio-Share-On-Create"] = "1";
       const result = await routePartykitRequest(new Request(endpoint, { method: "POST", headers, body: initial }), env);
-      if (result?.status !== 204) return new Response("Creation failed", { status: 503 });
+      if (result?.status !== 204 && result?.status !== 202) return new Response("Creation failed", { status: 503 });
       return Response.json({ id }, { status: 201, headers: { "Cache-Control": "no-store" } });
     }
 
+    if (info?.[2] === "/listing" && !upgrade) {
+      if (!["GET", "PUT", "DELETE"].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: "GET, PUT, DELETE" } });
+      return routePartykitRequest(new Request(new URL("/parties/pad/" + info[1] + "/listing", url), { method: request.method }), env);
+    }
     if (info && info[2] !== "/preview" && !upgrade && (request.method === "GET" || (info[2] && request.method === "POST"))) {
       url.pathname = "/parties/pad/" + info[1] + (info[2] || "");
       return routePartykitRequest(new Request(url, { method: request.method, body: request.body }), env);

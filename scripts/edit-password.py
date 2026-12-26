@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -25,6 +26,16 @@ def configure_local(value):
     print("本地编辑密码已设置。可在本地预览中解锁编辑。")
 
 
+def configure_cloud(value):
+    # Wrangler 需要使用终端完成浏览器登录或选择账号，因此从私有临时文件读取密钥。
+    with tempfile.TemporaryDirectory() as directory:
+        with tempfile.NamedTemporaryFile(mode="w", dir=directory, suffix=".json", delete=False) as payload:
+            json.dump({"EDITOR_AUTH": value}, payload)
+        result = subprocess.run(["npx", "--no-install", "wrangler", "secret", "bulk", payload.name], cwd=ROOT)
+    if result.returncode:
+        sys.exit(result.returncode)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=("local", "cloud"))
@@ -42,8 +53,7 @@ def main():
     if target == "local":
         configure_local(value)
     else:
-        subprocess.run(["npx", "--no-install", "wrangler", "secret", "put", "EDITOR_AUTH"],
-                       input=value.encode(), cwd=ROOT, check=True)
+        configure_cloud(value)
 
 
 if __name__ == "__main__":

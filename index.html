@@ -12,10 +12,12 @@
     <button id="scrim" aria-label="关闭文档列表" hidden></button>
     <aside class="rail" id="rail" aria-label="文档列表">
       <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><b>合写</b></div>
-      <button data-editor-only id="new" class="new"><span aria-hidden="true">＋</span> 新建文档</button>
+      <a data-editor-only id="directory-home-link" href="/">共享文档首页</a>
+      <button data-editor-only id="new" class="new"><span aria-hidden="true">＋</span> <span id="new-label">新建草稿</span></button>
       <button data-editor-only id="import" class="import">导入 Markdown</button>
       <input type="file" id="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
-      <h2 class="rail-heading">最近打开</h2>
+      <button data-editor-only data-document-only id="directory" class="import" aria-haspopup="dialog" aria-controls="directory-dialog">当前文档收录</button>
+      <h2 class="rail-heading">本机最近打开</h2>
       <nav id="recents" aria-label="此浏览器最近打开的文档"></nav>
       <button data-editor-only class="identity" id="profile"><span class="avatar" id="avatar">作</span><span><small>我的署名</small><strong id="name"></strong></span><span class="details" aria-hidden="true">⋯</span></button>
       <button data-editor-only id="lock" class="import">退出编辑</button>
@@ -24,9 +26,15 @@
       <header class="top">
         <button id="menu" class="mobile-only" aria-label="打开文档列表" aria-controls="rail" aria-expanded="false">☰</button>
         <div class="docname"><span class="page-icon" aria-hidden="true"></span><b id="doc-title">文档</b></div>
-        <div class="actions"><button id="unlock" data-guest-only>解锁编辑</button><button data-editor-only id="history" disabled>历史</button><button data-editor-only id="export" disabled>导出 .md</button><button id="share" class="primary" disabled>分享文档 <span aria-hidden="true">↗</span></button></div>
+        <div class="actions" data-document-only><button id="unlock" data-guest-only>解锁编辑</button><button data-editor-only id="history" disabled>历史</button><button data-editor-only id="export" disabled>导出 .md</button><button id="share" class="primary" disabled>分享文档 <span aria-hidden="true">↗</span></button></div>
       </header>
-      <div class="workspace" id="workspace" data-mode="preview">
+      <section id="home-locked" class="home-content" data-guest-only hidden>
+        <h1>共享文档</h1>
+        <p>输入编辑密码即可查看目录。有文档链接时，也可以直接打开链接预览。</p>
+        <button id="home-unlock" class="new">解锁编辑</button>
+      </section>
+      <section id="directory-home" class="home-content" aria-labelledby="directory-title" data-editor-only hidden></section>
+      <div class="workspace" id="workspace" data-document-only data-mode="preview">
         <div class="bar">
           <div class="connection" role="status"><i id="dot"></i><span id="status">正在打开文档</span><span id="people"></span></div>
           <div data-editor-only class="modes" aria-label="工作区视图">
@@ -46,6 +54,28 @@
       </div>
     </main>
   </div>
+  <dialog id="directory-dialog" aria-labelledby="directory-title">
+    <div id="directory-panel">
+      <header class="directory-head">
+        <h1 id="directory-title">共享文档</h1>
+        <button data-document-only id="directory-close" aria-label="关闭共享文档目录">关闭</button>
+      </header>
+      <div class="directory-search-row">
+        <input id="directory-search" type="search" aria-label="搜索文档标题" placeholder="搜索文档标题" maxlength="256" autocomplete="off">
+        <button id="directory-refresh">刷新</button>
+      </div>
+      <nav id="directory-list" aria-label="目录中的文档"></nav>
+      <p id="directory-status" role="status"></p>
+      <button id="directory-more" hidden>加载更多</button>
+      <section id="directory-current" aria-label="当前文档的目录设置" hidden>
+        <div class="directory-current-row">
+          <div><small>当前文档</small><strong id="directory-current-title"></strong></div>
+          <button id="directory-toggle" disabled>加入目录</button>
+        </div>
+        <p id="directory-current-note" role="status"></p>
+      </section>
+    </div>
+  </dialog>
   <dialog id="login-dialog" aria-labelledby="login-title"><form id="login-form">
     <h2 id="login-title">解锁编辑</h2><label for="password">共享编辑密码</label>
     <input id="password" type="password" autocomplete="current-password" required>
