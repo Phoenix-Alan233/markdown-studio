@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f8f4">
+  <title>合写 · Markdown 工作台</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <div class="shell">
+    <button id="scrim" aria-label="关闭文档列表" hidden></button>
+    <aside class="rail" id="rail" aria-label="文档列表">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><b>合写</b></div>
+      <button data-editor-only id="new" class="new"><span aria-hidden="true">＋</span> 新建文档</button>
+      <button data-editor-only id="import" class="import">导入 Markdown</button>
+      <input type="file" id="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+      <h2 class="rail-heading">最近打开</h2>
+      <nav id="recents" aria-label="此浏览器最近打开的文档"></nav>
+      <button data-editor-only class="identity" id="profile"><span class="avatar" id="avatar">作</span><span><small>我的署名</small><strong id="name"></strong></span><span class="details" aria-hidden="true">⋯</span></button>
+      <button data-editor-only id="lock" class="import">退出编辑</button>
+    </aside>
+    <main>
+      <header class="top">
+        <button id="menu" class="mobile-only" aria-label="打开文档列表" aria-controls="rail" aria-expanded="false">☰</button>
+        <div class="docname"><span class="page-icon" aria-hidden="true"></span><b id="doc-title">文档</b></div>
+        <div class="actions"><button id="unlock" data-guest-only>解锁编辑</button><button data-editor-only id="history" disabled>历史</button><button data-editor-only id="export" disabled>导出 .md</button><button id="share" class="primary" disabled>分享文档 <span aria-hidden="true">↗</span></button></div>
+      </header>
+      <div class="workspace" id="workspace" data-mode="preview">
+        <div class="bar">
+          <div class="connection" role="status"><i id="dot"></i><span id="status">正在打开文档</span><span id="people"></span></div>
+          <div data-editor-only class="modes" aria-label="工作区视图">
+            <button data-mode="edit" aria-pressed="false">编辑</button><button data-mode="split" aria-pressed="true">双栏</button><button data-mode="preview" aria-pressed="false">预览</button>
+          </div>
+        </div>
+        <div class="panes">
+          <section class="pane edit-pane" aria-label="Markdown 编辑器">
+            <div class="pane-heading"><span class="syntax-icon" aria-hidden="true">#</span><h2>Markdown</h2><small id="lines"></small></div>
+            <div id="editor"></div>
+          </section>
+          <section class="pane preview-pane" aria-label="渲染预览">
+            <div class="pane-heading"><span class="preview-icon" aria-hidden="true">Aa</span><h2>渲染预览</h2><small id="chars"></small></div>
+            <article id="preview"></article>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <dialog id="login-dialog" aria-labelledby="login-title"><form id="login-form">
+    <h2 id="login-title">解锁编辑</h2><label for="password">共享编辑密码</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <p id="login-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="login-cancel">取消</button><button class="primary" id="login-submit">解锁</button></div>
+  </form></dialog>
+  <dialog id="share-dialog"><form method="dialog"><h2>分享这份文档</h2><p>持有链接的人可以预览当前正文。输入编辑密码后才能协作和查看历史。</p><label for="share-url">协作链接</label><input id="share-url" type="text" readonly><div class="dialog-actions"><button>关闭</button><button type="button" class="primary" id="copy">复制链接</button></div></form></dialog>
+  <dialog id="name-dialog"><form id="name-form"><h2>协作署名</h2><label for="name-input">其他人会在光标旁看到这个名字</label><input id="name-input" required maxlength="24" autocomplete="nickname"><div class="dialog-actions"><button type="button" id="name-cancel">取消</button><button class="primary">保存</button></div></form></dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <header class="history-head"><h2 id="history-title">版本历史</h2><button id="history-close" aria-label="关闭版本历史">关闭</button></header>
+    <fieldset id="history-controls">
+      <form id="checkpoint"><label for="commit-title">保存命名版本</label><div class="history-row"><input id="commit-title" required maxlength="100" placeholder="这次修改了什么？"><button class="primary">保存版本</button></div></form>
+      <div class="history-toolbar"><strong>文档版本</strong><button type="button" id="history-refresh">刷新历史</button><a id="git-export" download>导出 Git 历史</a></div>
+      <div class="history-body">
+        <nav class="version-list" aria-label="历史版本"><div id="version-list"></div><button id="history-more" hidden>加载更早的版本</button></nav>
+        <section class="version-detail" aria-label="版本详情">
+          <h3 id="version-heading"></h3>
+          <div class="history-row"><label>查看<select id="history-view"><option value="diff">改动</option><option value="source">完整正文</option></select></label><label id="base-label">比较基准<select id="history-base"></select></label></div>
+          <pre id="version-text" tabindex="0"></pre>
+          <div class="history-row"><button id="history-restore" hidden>恢复此版本</button><button id="restore-cancel" hidden>取消</button></div>
+        </section>
+      </div>
+    </fieldset>
+    <p id="history-status" role="status"></p>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

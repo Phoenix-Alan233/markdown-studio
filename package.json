@@ -1,0 +1,39 @@
+{
+  "name": "alan233-markdown-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "npm run build && wrangler dev --local --no-infer-origin-from-routes --ip 127.0.0.1 --port 8787",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "node --test",
+    "password:local": "python3 scripts/edit-password.py local",
+    "password:cloud": "python3 scripts/edit-password.py cloud"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@lezer/highlight": "^1.2.5",
+    "@mdit/plugin-katex": "^1.2.1",
+    "diff": "^8.0.4",
+    "jose": "^6.3.1",
+    "katex": "^0.19.2",
+    "markdown-it": "^15.2.1",
+    "partyserver": "^0.5.10",
+    "y-codemirror.next": "^0.3.6",
+    "y-indexeddb": "^9.0.12",
+    "y-partyserver": "^2.2.0",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8",
+    "wrangler": "^4.177.0"
+  }
+}
