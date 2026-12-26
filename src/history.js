@@ -28,15 +28,16 @@ export function bindHistory(id, author, currentText, online) {
   const root = "/api/documents/" + id + "/history";
   const dialog = $("history-dialog");
   const controls = $("history-controls");
-  let versions = [], head, selected, confirming = false, hasMore = false;
+  let versions = [], head, selected, hasMore = false;
+  let restoreFrom = null;
 
-  async function api(path, body) {
+  async function api(path, body, expected) {
     const options = { cache: "no-store" };
     if (body) {
       if (!online()) throw Error("协作连接已断开，请重连后再保存或恢复。");
       options.method = "POST";
       options.headers = { "Content-Type": "application/json" };
-      options.body = JSON.stringify({ ...body, author: author(), head, expected: currentText() });
+      options.body = JSON.stringify({ ...body, author: author(), head, expected: expected ?? currentText() });
     }
     const response = await fetch(root + path, options);
     const result = await response.json();
@@ -57,16 +58,17 @@ export function bindHistory(id, author, currentText, online) {
   }
 
   function cancelRestore() {
-    confirming = false;
-    $("history-restore").textContent = "恢复此版本";
+    restoreFrom = null;
+    $("history-restore").textContent = "回退到此版本";
     $("restore-cancel").hidden = true;
+    $("restore-hint").textContent = "";
   }
 
   function drawList() {
     $("version-list").replaceChildren(...versions.map(v => {
       const button = document.createElement("button");
       const title = document.createElement("strong"), byline = document.createElement("small");
-      title.textContent = "v" + v.id + " · " + v.title;
+      title.textContent = "v" + v.id + " · " + v.title + (v.id === head ? "（当前版本）" : "");
       byline.textContent = v.author + " · " + date.format(v.updated);
       button.append(title, byline);
       button.setAttribute("aria-pressed", String(v.id === selected));
@@ -90,13 +92,20 @@ export function bindHistory(id, author, currentText, online) {
     const diff = $("history-view").value === "diff";
     $("base-label").hidden = !diff;
     $("version-text").replaceChildren();
-    $("history-restore").hidden = true;
+    $("history-restore").disabled = true;
     const [target, previous] = await Promise.all([
       api("/" + selected), diff && base ? api("/" + base) : { source: "" }
     ]);
     if (diff) paintDiff($("version-text"), previous.source, target.source);
     else $("version-text").textContent = target.source || "（空文档）";
-    $("history-restore").hidden = selected === head || target.source === currentText();
+    const restore = $("history-restore"), hint = $("restore-hint");
+    if (selected === head) {
+      hint.textContent = versions.length > 1 ? "当前版本。选择较早的版本即可回退。" : "目前只有这一个版本。";
+    } else if (target.source === currentText()) {
+      hint.textContent = "这个版本与当前正文相同。";
+    } else {
+      restore.disabled = false;
+    }
   }
 
   async function select(id) {
@@ -142,19 +151,20 @@ export function bindHistory(id, author, currentText, online) {
     });
   };
   $("history-restore").onclick = () => {
-    if (!confirming) {
-      confirming = true;
-      $("history-restore").textContent = "确认恢复 v" + selected;
+    if (restoreFrom === null) {
+      restoreFrom = currentText();
+      $("history-restore").textContent = "确认回退到 v" + selected;
       $("restore-cancel").hidden = false;
-      $("history-status").textContent = "恢复后，所有协作者将看到该版本。当前正文仍可在历史中查看。";
+      $("restore-hint").textContent = "回退会同步到所有协作者。当前正文会保留在历史中。";
       return;
     }
     run(async () => {
+      const expected = restoreFrom;
       cancelRestore();
-      const saved = await api("/restore", { target: selected });
+      const saved = await api("/restore", { target: selected }, expected);
       await refresh();
-      return "已恢复并记录为 v" + saved.id;
+      return "已回退，并记录为 v" + saved.id;
     });
   };
-  $("restore-cancel").onclick = () => { cancelRestore(); $("history-status").textContent = ""; };
+  $("restore-cancel").onclick = cancelRestore;
 }

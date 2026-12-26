@@ -1,17 +1,25 @@
 import { routePartykitRequest } from "partyserver";
 import { YServer } from "y-partyserver";
 import { loadStorage } from "./storage.js";
-import { History, alias } from "./history.js";
+import { History } from "./history.js";
 import { guide } from "./guide.js";
 import { connectionCanEdit, denied, editorSession, sessionEndpoint } from "./access.js";
 import { directoryOf, listDocuments } from "./directory.js";
 import { DocumentListing } from "./listing.js";
 import { documentTitle } from "../shared/document-title.js";
+import { normalizeUsername, usernameError } from "../shared/username.js";
 export { SharedDirectory } from "./directory.js";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const roomPath = new RegExp("^/parties/pad/(" + uuid + ")$");
 const infoPath = new RegExp("^/api/documents/(" + uuid + ")(/preview|/listing|/history(?:/(?:git|restore|[1-9]\\d*))?)?$");
+
+function headerUsername(request) {
+  try { return normalizeUsername(decodeURIComponent(request.headers.get("X-Pad-Author") || "")); }
+  catch { return ""; }
+}
+
+const usernameRequired = () => Response.json({ error: usernameError }, { status: 400, headers: { "Cache-Control": "no-store" } });
 
 export class Pad extends YServer {
   static options = { hibernate: true };
@@ -42,8 +50,8 @@ export class Pad extends YServer {
     this.document.awareness.on("update", ({ added, updated }, conn) => {
       if (!conn?.setState) return;
       for (const id of [...added, ...updated]) {
-        const name = this.document.awareness.getStates().get(id)?.user?.name;
-        if (name && conn.state?.author !== alias(name)) conn.setState(state => ({ ...state, author: alias(name) }));
+        const author = normalizeUsername(this.document.awareness.getStates().get(id)?.user?.name);
+        if (author && conn.state?.author !== author) conn.setState(state => ({ ...state, author }));
       }
     });
   }
@@ -65,14 +73,14 @@ export class Pad extends YServer {
       return this.history.respond(request, historyPath[1] || "");
     }
     if (request.method === "POST" && !this.exists) {
+      const author = headerUsername(request);
+      if (!author) return usernameRequired();
       const initial = await request.text();
       const shareOnCreate = request.headers.get("X-Studio-Share-On-Create") === "1";
-      let author;
-      try { author = decodeURIComponent(request.headers.get("X-Pad-Author") || ""); } catch { author = ""; }
       this.document.transact(() => {
         this.document.getMap("meta").set("created", true);
         this.document.getText("markdown").insert(0, initial);
-      }, { historyAction: { author: alias(author), title: "创建文档" }, shareOnCreate });
+      }, { historyAction: { author, title: "创建文档" }, shareOnCreate });
       this.exists = true;
       if (shareOnCreate) {
         try { await this.listing.flush(); }
@@ -85,7 +93,9 @@ export class Pad extends YServer {
   onConnect(connection, context) {
     if (!this.exists) return connection.close(1008, "Document not found");
     const headers = context.request.headers;
-    const state = { expires: Number(headers.get("X-Studio-Expires")), generation: headers.get("X-Studio-Generation") };
+    const author = normalizeUsername(new URL(context.request.url).searchParams.get("username"));
+    if (!author) return connection.close(1008, "Username required");
+    const state = { expires: Number(headers.get("X-Studio-Expires")), generation: headers.get("X-Studio-Generation"), author };
     if (!connectionCanEdit(state, this.env)) return connection.close(1008, "Unlock editing");
     connection.setState(state);
     return super.onConnect(connection, context);
@@ -93,6 +103,7 @@ export class Pad extends YServer {
 
   onMessage(connection, message) {
     if (!connectionCanEdit(connection.state, this.env)) return connection.close(1008, "Unlock editing");
+    if (!normalizeUsername(connection.state.author)) return connection.close(1008, "Username required");
     return super.onMessage(connection, message);
   }
 
@@ -116,15 +127,17 @@ export default {
 
     const info = infoPath.exec(url.pathname);
     const upgrade = request.headers.has("Upgrade");
+    if (!upgrade && request.method === "GET" && url.pathname === "/api/directory") return listDocuments(url, env);
     if (!upgrade && request.method === "GET" && info?.[2] === "/preview") {
       return routePartykitRequest(new Request(new URL("/parties/pad/" + info[1] + "/preview", url)), env);
     }
     if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/parties/")) return env.ASSETS.fetch(request);
     const session = await editorSession(request, env);
     if (!session) return denied();
-    if (url.pathname === "/api/directory" && request.method === "GET" && !upgrade) return listDocuments(url, env);
 
     if (url.pathname === "/api/documents" && request.method === "POST") {
+      const author = headerUsername(request);
+      if (!author) return usernameRequired();
       const id = crypto.randomUUID();
       const endpoint = new URL("/parties/pad/" + id, url);
       const template = url.searchParams.get("template");
@@ -147,7 +160,7 @@ export default {
         }
         initial += decoder.decode();
       }
-      const headers = { "X-Pad-Author": request.headers.get("X-Pad-Author") || "" };
+      const headers = { "X-Pad-Author": encodeURIComponent(author) };
       if (template === "shared") headers["X-Studio-Share-On-Create"] = "1";
       const result = await routePartykitRequest(new Request(endpoint, { method: "POST", headers, body: initial }), env);
       if (result?.status !== 204 && result?.status !== 202) return new Response("Creation failed", { status: 503 });
@@ -163,6 +176,7 @@ export default {
       return routePartykitRequest(new Request(url, { method: request.method, body: request.body }), env);
     }
     if (roomPath.test(url.pathname) && request.method === "GET" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      if (!normalizeUsername(url.searchParams.get("username"))) return usernameRequired();
       const internal = new Request(request);
       internal.headers.set("X-Studio-Expires", String(session.expires));
       internal.headers.set("X-Studio-Generation", session.generation);

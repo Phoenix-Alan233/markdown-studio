@@ -7,12 +7,10 @@ import { tags } from "@lezer/highlight";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 
 const colors = HighlightStyle.define([
-  { tag: tags.heading, color: "#245b49", fontWeight: "700" },
-  { tag: tags.processingInstruction, color: "#96866d" },
-  { tag: tags.link, color: "#526daf" },
-  { tag: tags.url, color: "#59757a" },
-  { tag: tags.monospace, color: "#9b5237" },
-  { tag: tags.quote, color: "#757962" },
+  { tag: tags.heading, color: "var(--heading)", fontWeight: "700" },
+  { tag: [tags.processingInstruction, tags.quote], color: "var(--muted)" },
+  { tag: [tags.link, tags.url], color: "var(--accent)" },
+  { tag: tags.monospace, color: "var(--inline-code)" },
   { tag: tags.strong, fontWeight: "700" },
   { tag: tags.emphasis, fontStyle: "italic" }
 ]);

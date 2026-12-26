@@ -3,37 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f9f8f4">
-  <title>合写 · Markdown 工作台</title>
+  <meta name="theme-color" content="#edf2fa">
+  <title>写作空间</title>
   <link rel="icon" href="data:,">
 </head>
 <body>
   <div class="shell">
     <button id="scrim" aria-label="关闭文档列表" hidden></button>
     <aside class="rail" id="rail" aria-label="文档列表">
-      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><b>合写</b></div>
-      <a data-editor-only id="directory-home-link" href="/">共享文档首页</a>
+      <div class="brand"><span class="brand-icon" aria-hidden="true">✏️</span><b id="site-name">写作空间</b></div>
+      <a id="directory-home-link" href="/">共享文档首页</a>
       <button data-editor-only id="new" class="new"><span aria-hidden="true">＋</span> <span id="new-label">新建草稿</span></button>
       <button data-editor-only id="import" class="import">导入 Markdown</button>
       <input type="file" id="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
       <button data-editor-only data-document-only id="directory" class="import" aria-haspopup="dialog" aria-controls="directory-dialog">当前文档收录</button>
-      <h2 class="rail-heading">本机最近打开</h2>
-      <nav id="recents" aria-label="此浏览器最近打开的文档"></nav>
-      <button data-editor-only class="identity" id="profile"><span class="avatar" id="avatar">作</span><span><small>我的署名</small><strong id="name"></strong></span><span class="details" aria-hidden="true">⋯</span></button>
+      <h2 data-editor-only class="rail-heading">本机最近打开</h2>
+      <nav data-editor-only id="recents" aria-label="此浏览器最近打开的文档"></nav>
+      <button data-editor-only class="identity" id="profile"><span class="avatar" id="avatar"></span><span><small>我的用户名</small><strong id="name"></strong></span><span class="details" aria-hidden="true">⋯</span></button>
       <button data-editor-only id="lock" class="import">退出编辑</button>
     </aside>
     <main>
       <header class="top">
         <button id="menu" class="mobile-only" aria-label="打开文档列表" aria-controls="rail" aria-expanded="false">☰</button>
-        <div class="docname"><span class="page-icon" aria-hidden="true"></span><b id="doc-title">文档</b></div>
+        <div class="docname">
+          <span class="brand-icon" data-home-only aria-hidden="true">✏️</span>
+          <span class="page-icon" data-document-only aria-hidden="true"></span>
+          <b id="doc-title">文档</b>
+        </div>
         <div class="actions" data-document-only><button id="unlock" data-guest-only>解锁编辑</button><button data-editor-only id="history" disabled>历史</button><button data-editor-only id="export" disabled>导出 .md</button><button id="share" class="primary" disabled>分享文档 <span aria-hidden="true">↗</span></button></div>
       </header>
-      <section id="home-locked" class="home-content" data-guest-only hidden>
-        <h1>共享文档</h1>
-        <p>输入编辑密码即可查看目录。有文档链接时，也可以直接打开链接预览。</p>
-        <button id="home-unlock" class="new">解锁编辑</button>
-      </section>
-      <section id="directory-home" class="home-content" aria-labelledby="directory-title" data-editor-only hidden></section>
+      <section id="directory-home" class="home-content" aria-labelledby="directory-title" hidden></section>
       <div class="workspace" id="workspace" data-document-only data-mode="preview">
         <div class="bar">
           <div class="connection" role="status"><i id="dot"></i><span id="status">正在打开文档</span><span id="people"></span></div>
@@ -58,6 +57,7 @@
     <div id="directory-panel">
       <header class="directory-head">
         <h1 id="directory-title">共享文档</h1>
+        <button id="home-unlock" class="new" data-home-only data-guest-only>解锁编辑</button>
         <button data-document-only id="directory-close" aria-label="关闭共享文档目录">关闭</button>
       </header>
       <div class="directory-search-row">
@@ -83,7 +83,12 @@
     <div class="dialog-actions"><button type="button" id="login-cancel">取消</button><button class="primary" id="login-submit">解锁</button></div>
   </form></dialog>
   <dialog id="share-dialog"><form method="dialog"><h2>分享这份文档</h2><p>持有链接的人可以预览当前正文。输入编辑密码后才能协作和查看历史。</p><label for="share-url">协作链接</label><input id="share-url" type="text" readonly><div class="dialog-actions"><button>关闭</button><button type="button" class="primary" id="copy">复制链接</button></div></form></dialog>
-  <dialog id="name-dialog"><form id="name-form"><h2>协作署名</h2><label for="name-input">其他人会在光标旁看到这个名字</label><input id="name-input" required maxlength="24" autocomplete="nickname"><div class="dialog-actions"><button type="button" id="name-cancel">取消</button><button class="primary">保存</button></div></form></dialog>
+  <dialog id="name-dialog" aria-labelledby="name-title"><form id="name-form">
+    <h2 id="name-title">设置协作用户名</h2>
+    <label for="name-input">用户名会显示在协作光标和版本历史中</label>
+    <input id="name-input" required maxlength="24" autocomplete="nickname" autofocus>
+    <div class="dialog-actions"><button type="button" id="name-cancel">稍后设置</button><button class="primary" id="name-submit">开始协作</button></div>
+  </form></dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
     <header class="history-head"><h2 id="history-title">版本历史</h2><button id="history-close" aria-label="关闭版本历史">关闭</button></header>
     <fieldset id="history-controls">
@@ -92,10 +97,14 @@
       <div class="history-body">
         <nav class="version-list" aria-label="历史版本"><div id="version-list"></div><button id="history-more" hidden>加载更早的版本</button></nav>
         <section class="version-detail" aria-label="版本详情">
-          <h3 id="version-heading"></h3>
+          <div class="history-row version-heading-row">
+            <h3 id="version-heading"></h3>
+            <button type="button" id="history-restore" class="primary" aria-describedby="restore-hint" disabled>回退到此版本</button>
+            <button type="button" id="restore-cancel" hidden>取消</button>
+          </div>
+          <p id="restore-hint"></p>
           <div class="history-row"><label>查看<select id="history-view"><option value="diff">改动</option><option value="source">完整正文</option></select></label><label id="base-label">比较基准<select id="history-base"></select></label></div>
           <pre id="version-text" tabindex="0"></pre>
-          <div class="history-row"><button id="history-restore" hidden>恢复此版本</button><button id="restore-cancel" hidden>取消</button></div>
         </section>
       </div>
     </fieldset>

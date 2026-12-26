@@ -5,20 +5,31 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import { bindHistory } from "./history.js";
 import { bindDirectory } from "./directory.js";
 import { documentTitle } from "../shared/document-title.js";
+import { normalizeUsername } from "../shared/username.js";
 import { mountEditor } from "./editor.js";
 import { renderPreview } from "./preview.js";
 import { bindAccess, getExpiry } from "./access.js";
 
 const $ = id => document.getElementById(id);
+const siteName = $("site-name").textContent;
 const atHome = location.pathname === "/";
 document.body.classList.toggle("home", atHome);
 const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const palette = ["#34765d", "#b45f42", "#5774a0", "#94638e", "#887334"];
+const palette = ["#414e94", "#b45f42", "#5774a0", "#94638e", "#887334"];
 const color = palette[crypto.getRandomValues(new Uint8Array(1))[0] % palette.length];
-let name = localStorage.getItem("pad:name") || "作者 " + crypto.randomUUID().slice(0, 4);
-localStorage.setItem("pad:name", name);
+const usernameKey = "pad:username";
+function savedUsername() {
+  const chosen = localStorage.getItem(usernameKey);
+  if (chosen !== null) return normalizeUsername(chosen);
+  // 旧版在同一字段保存自选名字和自动生成的“作者 ab12”。
+  const previous = normalizeUsername(localStorage.getItem("pad:name"));
+  if (!previous || /^作者 [0-9a-f]{4}$/.test(previous)) return "";
+  localStorage.setItem(usernameKey, previous);
+  return previous;
+}
+let name = savedUsername();
 let currentId, sharedText, provider, editor;
-let editable = false, expiry = 0, expiryTimer, checking = false;
+let editable = false, expiry = 0, expiryTimer, checking = false, sessionVersion = 0;
 let recent = [];
 try { recent = JSON.parse(localStorage.getItem("pad:recent") || "[]").filter(x => validId.test(x.id)); } catch { /* 忽略旧格式的本机列表。 */ }
 let title = "";
@@ -33,6 +44,7 @@ function notify(message) {
 }
 
 function drawRecent() {
+  if (!editable) { $("recents").replaceChildren(); return; }
   const nodes = recent.map(doc => {
     const link = document.createElement("a");
     link.href = "/d/" + doc.id;
@@ -46,7 +58,7 @@ function drawRecent() {
 function remember(value) {
   title = value;
   $("doc-title").textContent = title;
-  document.title = title + " · 合写";
+  document.title = title + " · " + siteName;
   recent = [{ id: currentId, title }, ...recent.filter(x => x.id !== currentId)].slice(0, 25);
   localStorage.setItem("pad:recent", JSON.stringify(recent));
   drawRecent();
@@ -73,7 +85,7 @@ function setMode(mode) {
 
 function showIdentity() {
   $("name").textContent = name;
-  $("avatar").textContent = [...name][0];
+  $("avatar").textContent = [...name][0] || "";
   provider?.awareness.setLocalStateField("user", { name, color, colorLight: color + "33" });
 }
 
@@ -117,6 +129,7 @@ async function openDocument(id) {
   sharedText = doc.getText("markdown");
   provider = new YProvider(location.host, id, doc, {
     party: "pad", connect: false, disableBc: true,
+    params: () => ({ username: name }),
     protocol: location.protocol === "https:" ? "wss" : "ws"
   });
   bindHistory(id, () => name, () => sharedText.toString(), () => provider.synced);
@@ -196,26 +209,40 @@ $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("share-url").value); $("copy").textContent = "已复制"; }
   catch { notify("链接已选中，可以手动复制"); }
 };
-$("profile").onclick = () => {
+function openUsernameForm() {
+  $("name-title").textContent = editable ? "修改协作用户名" : "设置协作用户名";
+  $("name-cancel").textContent = editable ? "取消" : "稍后设置";
+  $("name-submit").textContent = editable ? "保存" : "开始协作";
   $("name-input").value = name;
+  $("name-input").setCustomValidity("");
   $("name-dialog").showModal();
   $("name-input").select();
-};
+}
+$("profile").onclick = openUsernameForm;
+$("name-input").oninput = event => event.target.setCustomValidity("");
 $("name-cancel").onclick = () => $("name-dialog").close();
 $("name-form").onsubmit = event => {
   event.preventDefault();
-  const value = $("name-input").value.trim();
-  if (!value) return;
-  name = value;
-  localStorage.setItem("pad:name", name);
-  showIdentity();
-  $("name-dialog").close();
-};
-async function showPublic() {
-  if (atHome) {
-    $("home-locked").hidden = false;
+  const field = $("name-input");
+  const value = normalizeUsername(field.value);
+  if (!value) {
+    field.setCustomValidity("请输入有效的用户名，不能只填写空格。");
+    field.reportValidity();
     return;
   }
+  localStorage.setItem(usernameKey, value);
+  name = value;
+  $("name-dialog").close();
+  resumeSession(expiry);
+  showIdentity();
+};
+window.addEventListener("storage", event => {
+  if (event.key !== usernameKey) return;
+  name = savedUsername();
+  resumeSession(expiry);
+  showIdentity();
+});
+async function showPublic() {
   setMode("preview");
   showStatus("只读预览", false);
   const result = await fetch("/api/documents/" + currentId + "/preview", { cache: "no-store" });
@@ -225,17 +252,31 @@ async function showPublic() {
   $("share").disabled = false;
 }
 
-function lock() {
-  if (!editable) return;
-  editable = false;
+function setSession(value) {
+  ++sessionVersion;
+  expiry = value > Date.now() ? value : 0;
   clearTimeout(expiryTimer);
-  document.body.classList.remove("can-edit");
-  directory.clear();
-  if (atHome) {
-    $("recents").replaceChildren();
-    toggleMenu(false);
-  }
+  if (expiry) expiryTimer = setTimeout(lock, expiry - Date.now());
+  editable = Boolean(expiry && name);
+  document.body.classList.toggle("can-edit", editable);
+  $(atHome ? "home-unlock" : "unlock").textContent = expiry && !name ? "设置用户名" : "解锁编辑";
+  drawRecent();
+}
+
+function resumeSession(value) {
+  const wasEditable = editable;
+  setSession(value);
+  if (!atHome && wasEditable !== editable) location.reload();
+}
+
+function lock() {
+  const wasEditable = editable;
+  setSession(0);
+  if ($("name-dialog").open) $("name-dialog").close();
+  if (!wasEditable) return;
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  if (atHome) { toggleMenu(false); return; }
+  directory.clear();
   provider?.disconnect();
   editor?.destroy();
   $("preview").replaceChildren();
@@ -244,42 +285,51 @@ function lock() {
 }
 
 async function checkSession() {
-  if (!editable || checking) return;
-  if (Date.now() >= expiry) { lock(); return; }
+  if (checking) return;
+  if (expiry && Date.now() >= expiry) lock();
+  const version = sessionVersion;
   checking = true;
-  try { if (!await getExpiry()) lock(); }
+  try {
+    const next = await getExpiry();
+    if (version !== sessionVersion || next === expiry) return;
+    if (next > Date.now()) resumeSession(next);
+    else if (expiry) lock();
+  }
   catch { /* 已打开的编辑器允许在会话期限内离线写作。 */ }
   finally { checking = false; }
 }
 
 async function start() {
-  bindAccess(lock, notify);
+  const showLogin = bindAccess(lock, expires => {
+    resumeSession(expires);
+    if (!name) openUsernameForm();
+  }, notify);
+  $("unlock").onclick = $("home-unlock").onclick = () => {
+    if (expiry > Date.now() && !name) openUsernameForm();
+    else showLogin();
+  };
   showIdentity();
   if (atHome) {
-    $("doc-title").textContent = "合写工作台";
-    document.title = "共享文档 · 合写";
+    $("doc-title").textContent = siteName;
+    document.title = "共享文档 · " + siteName;
     $("directory-home-link").setAttribute("aria-current", "page");
+    directory.showHome();
   } else {
     currentId = location.pathname.match(/^\/d\/([^/]+)\/?$/)?.[1];
     if (!validId.test(currentId)) throw Error("文档地址无效，请检查链接");
   }
-  expiry = await getExpiry();
-  editable = expiry > Date.now();
-  document.body.classList.toggle("can-edit", editable);
-  if (editable || !atHome) drawRecent();
-  if (!editable) return showPublic();
-  expiryTimer = setTimeout(lock, Math.max(0, expiry - Date.now()));
+  const version = sessionVersion;
+  const currentExpiry = await getExpiry().catch(() => 0);
+  if (version === sessionVersion) setSession(currentExpiry);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkSession(); });
-  if (atHome) {
-    directory.showHome();
-    return;
-  }
+  window.addEventListener("online", checkSession);
+  if (atHome) return;
+  if (!editable) return showPublic();
   setMode(narrow.matches ? "edit" : "split");
   await openDocument(currentId);
 }
 start().catch(e => {
   if (atHome) {
-    $("home-locked").hidden = false;
     notify(e.message);
     return;
   }

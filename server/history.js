@@ -1,11 +1,13 @@
 import { gitStream } from "./git-stream.js";
+import { normalizeUsername, usernameError } from "../shared/username.js";
 
 const windowMs = 60_000;
 const pageSize = 40;
 const metadata = "id, author, title, updated";
 const noCache = { "Cache-Control": "no-store" };
 const json = (value, status = 200) => Response.json(value, { status, headers: noCache });
-export const alias = value => typeof value === "string" && value.trim() ? value.trim().slice(0, 24) : "未署名";
+// 用户消息在握手时就有署名；内部 Yjs 事务仍可能没有连接来源。
+const transactionAuthor = txn => normalizeUsername(txn.origin?.state?.author) || "未署名";
 
 export class History {
   constructor(doc, storage, exists) {
@@ -22,7 +24,7 @@ export class History {
     doc.on("beforeTransaction", txn => {
       const head = this.head();
       if (!head || head.content_id !== null) return;
-      const author = alias(txn.origin?.state?.author);
+      const author = transactionAuthor(txn);
       if (head.author !== author || Date.now() - head.started >= windowMs) {
         txn.meta.set(this, { id: head.id, source: this.text.toString() });
       }
@@ -64,7 +66,7 @@ export class History {
     if (previous) this.seal(previous.id, previous.source);
     const head = this.head();
     if (head && head.content_id === null) this.sql.exec("UPDATE versions SET updated = ? WHERE id = ?", Date.now(), head.id);
-    else this.add(alias(txn.origin?.state?.author), "自动记录");
+    else this.add(transactionAuthor(txn), "自动记录");
   }
 
   finish() {
@@ -102,11 +104,12 @@ export class History {
     if (request.method !== "POST" || (suffix && suffix !== "restore")) return json({ error: "无效的操作" }, 404);
     let body;
     try { body = await request.json(); } catch { return json({ error: "请求格式错误" }, 400); }
+    const author = normalizeUsername(body?.author);
+    if (!author) return json({ error: usernameError }, 400);
     const head = this.head();
-    if (!body || body.head !== head.id || head.content_id === null || body.expected !== this.text.toString()) {
+    if (body.head !== head.id || head.content_id === null || body.expected !== this.text.toString()) {
       return json({ error: "正文或版本已更新，请刷新历史后再操作。" }, 409);
     }
-    const author = alias(body.author);
     if (!suffix) {
       if (typeof body.title !== "string" || !body.title.trim() || body.title.trim().length > 100) return json({ error: "请输入 1 到 100 个字的版本说明" }, 400);
       this.add(author, body.title.trim(), head.content_id);

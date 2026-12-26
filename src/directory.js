@@ -130,7 +130,7 @@ export function bindDirectory(getCurrent, lock) {
     listed = value;
     toggle.textContent = listed ? "移出目录" : "加入目录";
     toggle.disabled = false;
-    note.textContent = listed ? "移出后仍可用原链接打开，正文和版本历史都会保留。" : "加入后，所有已解锁的协作者都能在目录中找到这份文档。";
+    note.textContent = listed ? "移出后仍可用原链接打开，正文和版本历史都会保留。" : "加入后，访客也能从首页找到并预览这份文档。";
   }
 
   async function loadMembership() {
@@ -162,7 +162,7 @@ export function bindDirectory(getCurrent, lock) {
       const result = await api("/api/documents/" + doc.id + "/listing", wasListed ? "DELETE" : "PUT");
       if (dialog.open) {
         setMembership(result.listed);
-        note.textContent = result.listed ? "已加入目录，其他协作者现在可以找到这份文档。" : "已移出目录。正文和版本历史已保留，原链接仍然有效。";
+        note.textContent = result.listed ? "已加入目录，访客可以从首页打开这份文档。" : "已移出目录。正文和版本历史已保留，原链接仍然有效。";
         loadPage();
       }
     } catch (e) {
@@ -195,6 +195,7 @@ export function bindDirectory(getCurrent, lock) {
     clearTimeout(searchTimer);
     clearInterval(pollTimer);
     window.removeEventListener("focus", pollHome);
+    window.removeEventListener("online", pollHome);
     document.removeEventListener("visibilitychange", pollHome);
     ++listVersion;
     ++membershipVersion;
@@ -213,6 +214,7 @@ export function bindDirectory(getCurrent, lock) {
     if (!dialog.open) clear();
   });
   function showHome() {
+    if (!home.hidden) return;
     home.append($("directory-panel"));
     $("new-label").textContent = "新建共享文档";
     home.querySelector(".directory-head").append($("new"));
@@ -220,6 +222,7 @@ export function bindDirectory(getCurrent, lock) {
     loadPage();
     pollTimer = setInterval(pollHome, 12_000);
     window.addEventListener("focus", pollHome);
+    window.addEventListener("online", pollHome);
     document.addEventListener("visibilitychange", pollHome);
   }
   return { showHome, clear };

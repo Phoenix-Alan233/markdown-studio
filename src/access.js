@@ -6,15 +6,13 @@ export async function getExpiry() {
   return (await response.json()).expires;
 }
 
-export function bindAccess(onLock, notify) {
+export function bindAccess(onLock, onUnlock, notify) {
   function showLogin() {
     $("login-error").textContent = "";
     $("password").value = "";
     $("login-dialog").showModal();
     $("password").focus();
   }
-  $("unlock").onclick = showLogin;
-  $("home-unlock").onclick = showLogin;
   $("login-cancel").onclick = () => $("login-dialog").close();
   $("login-dialog").addEventListener("close", () => { $("password").value = ""; });
   $("login-form").onsubmit = async event => {
@@ -23,8 +21,10 @@ export function bindAccess(onLock, notify) {
     submit.disabled = true;
     try {
       const response = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "text/plain" }, body: $("password").value });
-      if (!response.ok) throw Error((await response.json()).error);
-      location.reload();
+      const session = await response.json();
+      if (!response.ok) throw Error(session.error);
+      $("login-dialog").close();
+      onUnlock(session.expires);
     } catch (error) {
       $("login-error").textContent = error instanceof TypeError ? "无法连接，请检查网络后重试。" : error.message;
       $("password").select();
@@ -43,4 +43,5 @@ export function bindAccess(onLock, notify) {
   window.addEventListener("pageshow", event => {
     if (event.persisted && localStorage.getItem("pad:locked") !== lastLock) onLock();
   });
+  return showLogin;
 }
